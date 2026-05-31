@@ -3,7 +3,7 @@ import { OrbitControls } from "./orbit.js";
 import { getFocusedElement, isKeybindIgnored } from "../helpers.js";
 
 import imgEyedropper from "../../assets/images/cursors/eyedropper.png"
-const CURSOR_EYEDROPPER = `url("${imgEyedropper}") 0 32, crosshair`;
+const CURSOR_EYEDROPPER = `url("${imgEyedropper}") 0 31, crosshair`;
 const POINTER_MOVEMENT_THRESHOLD = 16;
 
 class Controls {
@@ -23,10 +23,12 @@ class Controls {
     this.pointer = new THREE.Vector2(100000, 100000);
     this.pointerDown = false;
     this.pointerDownAt = new THREE.Vector2(0, 0);
+    this.tempPointer = new THREE.Vector2(0, 0);
     this.pointerEvent = undefined;
     this.panning = false;
     this.firstClickOutside = false;
     this.drawing = false;
+    this.failedCheck = false;
     this.drawOnPointerUp = false;
     this.keybindEyedropper = false;
 
@@ -79,8 +81,13 @@ class Controls {
   toolAction(parts, event) {
     const parent = this.parent;
 
+    if (this.failedCheck) return;
+
     if (!this.drawing) {
-      if (!parent.toolCheck(parts, event)) { return; }
+      if (!parent.toolCheck(parts, event)) {
+        this.failedCheck = true;
+        return;
+      }
       
       parent.toolDown(parts, event);
       this.drawing = true;
@@ -155,7 +162,9 @@ class Controls {
   onMouseMove(event) {
     this.setPointer(event.offsetX, event.offsetY);
     this.pointerEvent = event;
-    this.handleIntersects();
+    requestAnimationFrame(() => {
+      this.handleIntersects();
+    });
   }
 
   onTouchMove(event) {
@@ -166,7 +175,8 @@ class Controls {
     if (this.drawing) return this.handleIntersects();
     
     const threshold = POINTER_MOVEMENT_THRESHOLD / this.camera.position.z;
-    const distance = this.pointerDownAt.distanceTo(new THREE.Vector2(event.offsetX, event.offsetY));
+    this.tempPointer.set(event.offsetX, event.offsetY);
+    const distance = this.pointerDownAt.distanceTo(this.tempPointer);
 
     if (distance < threshold) { return; }
 
@@ -181,7 +191,7 @@ class Controls {
       this.handleIntersects();
     }
     
-    if (this.drawing || this.drawOnPointerUp) {
+    if (!this.failedCheck && (this.drawing || this.drawOnPointerUp)) {
       this.parent.toolUp();
     }
 
@@ -238,7 +248,7 @@ class Controls {
         return CURSOR_EYEDROPPER;
       }
 
-      return "crosshair";
+      return this.parent.toolCursor();
     }
 
     if (this.ctrlKey || this.shiftKey) {
@@ -290,7 +300,7 @@ class Controls {
     document.addEventListener("keydown", this.onKeyDown.bind(this));
     document.addEventListener("keyup", this.onKeyUp.bind(this));
 
-    document.addEventListener("mousemove", event => {
+    document.addEventListener("blur", event => {
       this._checkEyedropper(event);
     })
   }
