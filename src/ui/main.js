@@ -3,7 +3,6 @@ import Editor from "../editor/main.js";
 import PersistenceManager from "../persistence.js";
 import Modal from "./misc/modal.js";
 
-import passesColorAccuracyTest from "./misc/color_accuracy_test.js";
 import setupKeybinds from "./keybinds.js";
 import NCRSUIDesktopLayout from "./layouts/desktop.js";
 
@@ -69,46 +68,7 @@ class UI extends LitElement {
       height: 100%;
       position: relative;
     }
-
-    #color-check-modal {
-      justify-content: center;
-      position: absolute;
-    }
     
-    #color-check {
-      color: white;
-      background-color: #1A1A1A;
-      padding: 1rem;
-      border-radius: 0.25rem;
-      max-width: 32rem;
-    }
-
-    #color-check h2 {
-      margin: 0px;
-      text-align: center;
-    }
-
-    #color-check a {
-      color: white;
-    }
-
-    #color-check div {
-      display: flex;
-      gap: 0.25rem;
-      margin-top: 1rem;
-    }
-
-    #color-check ncrs-button {
-      flex-grow: 1;
-      flex-basis: 0;
-    }
-
-    #color-check ncrs-button::part(button) {
-      padding: 0.25rem;
-      text-align: center;
-      font-size: large;
-    }
-
     #export-form {
       z-index: 100;
     }
@@ -152,7 +112,6 @@ class UI extends LitElement {
     return html`
       <div id="main">
         ${this.layout}
-        ${this._setupColorCheckModal()}
       </div>
       <slot name="footer"></slot>
     `;
@@ -221,50 +180,6 @@ class UI extends LitElement {
     return modal
   }
 
-  _setupColorCheckModal() {
-    return html`
-      <ncrs-modal id="color-check-modal">
-        <div id="color-check">
-          <h2>🚨 Color Inaccuracies Detected 🚨</h2>
-          <p>We have detected that your browser may have issues with color accuracy.</p>
-          <p>
-            To protect against fingerprinting, browsers can sometimes add visual noise to the canvas.
-            This method is known as <a href="https://brave.com/privacy-updates/4-fingerprinting-defenses-2.0/#what-is-farbling">farbling</a>.
-            This is not ideal for a pixel art editor.
-          </p>
-          <p>
-            If small amounts of noise / randomly coloured pixels in your skin is an issue, follow our guide below to fix the issue.
-          </p>
-          <a href="https://wiki.needcoolershoes.com/troubleshooting/inaccurate_colors/" target="_blank">Learn how to fix</a>
-          <p>
-            Please note that we do not perform any fingerprinting on our site.
-          </p>
-          <a href="https://needcoolershoes.com/privacy">Our privacy policy</a>
-          <div>
-            <ncrs-button @click=${this._closeColorModal}>Close</ncrs-button>
-            <ncrs-button @click=${this._ignoreColorModal}>Do Not Show Again</ncrs-button>
-          </div>
-        </div>
-      </ncrs-modal>
-    `;
-  }
-
-  _closeColorModal() {
-    this.shadowRoot.getElementById("color-check-modal").hide();
-  }
-
-  _ignoreColorModal() {
-    this.persistence.set("ignoreColorCheck", true);
-    this.shadowRoot.getElementById("color-check-modal").hide();
-  }
-
-  _runColorCheck() {
-    if (this.persistence.get("ignoreColorCheck", false)) { return; }
-    if (passesColorAccuracyTest()) { return; }
-
-    this.shadowRoot.getElementById("color-check-modal").show();
-  }
-
   _setEditorTheme() {
     if (
       !this.classList.contains("editor-dark") ||
@@ -306,10 +221,6 @@ class UI extends LitElement {
   }
 
   _setupEvents() {
-    window.addEventListener("load", () => {
-      this._runColorCheck();
-    });
-
     this.exportModal.addEventListener("show", () => {
       this.disableKeybinds = true;
     });
