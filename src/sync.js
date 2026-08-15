@@ -141,6 +141,36 @@ const getFirstLayer = () => getLayerFromIndex(1)
 const setLayerOpacity = (layer, opacity) => layer.compositor.applyFilters([new window.FILTERS[4](opacity)])
 let currentOpacity = 50
 
+const setLayerFilters = (layer, filters) => {
+    if (!filters) {
+        layer.compositor.applyFilters([]);
+        return;
+    }
+
+    const { hue = 180, saturation = 127, brightness = 127, opacity = 255 } = filters;
+    const cssFilters = [];
+
+    const hueDeg = hue - 180;
+    const satPercent = (saturation / 127) * 100;
+    const brightPercent = (brightness / 127) * 100;
+    const opacityPercent = (opacity / 255) * 100;
+
+    if (hueDeg !== 0) {
+        cssFilters.push(new window.FILTERS[1](hueDeg));
+    }
+    if (Math.abs(satPercent - 100) > 0.001) {
+        cssFilters.push(new window.FILTERS[2](satPercent));
+    }
+    if (Math.abs(brightPercent - 100) > 0.001) {
+        cssFilters.push(new window.FILTERS[3](brightPercent));
+    }
+    if (Math.abs(opacityPercent - 100) > 0.001) {
+        cssFilters.push(new window.FILTERS[4](opacityPercent));
+    }
+
+    layer.compositor.applyFilters(cssFilters);
+}
+
 let currentMaskLayer = null
 let currentMaskBackgroundLayer = null
 let currentEditAllLayer = null
@@ -167,7 +197,9 @@ const onMessage = async (event) => {
         if (lastUpdate > timestamp) return
 
         setSkinType(event.data.model)
-        await replaceLayerTexture(getFirstLayer(), image)
+        const firstLayer = getFirstLayer()
+        await replaceLayerTexture(firstLayer, image)
+        setLayerFilters(firstLayer, event.data.filters)
 
         const maskLayer = getLayerFromIndex(2)
         if (event.data.maskData) {
@@ -192,6 +224,7 @@ const onMessage = async (event) => {
             currentEditAllLayer = layer
 
             await replaceLayerTexture(layer, await urlToImage(event.data.data))
+            setLayerFilters(layer, event.data.filters)
 
             layer.addEventListener("layer-update", () => {
                 const dataURL = getLayerDataURL(layer)
@@ -206,6 +239,7 @@ const onMessage = async (event) => {
             })
         } else {
             await replaceLayerTexture(currentEditAllLayer, await urlToImage(event.data.data))
+            setLayerFilters(currentEditAllLayer, event.data.filters)
         }
 
         setSkinType(event.data.model)
@@ -232,6 +266,7 @@ const onMessage = async (event) => {
             if (event.data.backgroundData) {
                 await replaceLayerTexture(backgroundLayer, await urlToImage(event.data.backgroundData))
             }
+            setLayerFilters(backgroundLayer, event.data.filters)
 
             maskLayer.addEventListener("layer-update", () => {
                 const dataURL = getLayerDataURL(maskLayer)
@@ -259,6 +294,8 @@ const onMessage = async (event) => {
             if (currentMaskBackgroundLayer.id === event.data.id && event.data.backgroundData) {
                 await replaceLayerTexture(currentMaskBackgroundLayer.layer, await urlToImage(event.data.backgroundData))
             }
+
+            setLayerFilters(currentMaskBackgroundLayer.layer, event.data.filters)
         }
 
         setSkinType(event.data.model)
@@ -315,10 +352,22 @@ const onMessage = async (event) => {
         setGridCulling(event.data.value)
     } else if (event.data?.action === "SetBackgroundTheme") {
         setBackgroundTheme(event.data.theme)
-    } else if (event.data?.action === "ResetCamera"){
+    } else if (event.data?.action === "ResetCamera") {
         resetCamera()
     } else if (event.data?.action === "SetWatchedShortcuts") {
         watchedShortcutsList = event.data.shortcuts
+    } else if (event.data?.action === "UpdateFilters") {
+        if (window.currentMode === "Showcase") {
+            setLayerFilters(getFirstLayer(), event.data.filters)
+        } else {
+            if (lastId !== event.data.layerId) return
+
+            if (window.currentMode === "EditAll" && currentEditAllLayer) {
+                setLayerFilters(currentEditAllLayer, event.data.filters)
+            } else if (window.currentMode === "EditMask" && currentMaskBackgroundLayer) {
+                setLayerFilters(currentMaskBackgroundLayer.layer, event.data.filters)
+            }
+        }
     }
 }
 
@@ -342,7 +391,7 @@ document.addEventListener("keydown", (event) => {
         .reduce((object, key) => ({ ...object, [key]: event[key] }), {});
     transferableEvent.target = ["tagName", "id", "className", "value", "name"]
         .reduce((object, key) => ({ ...object, [key]: event.target[key] }), {});
-    
+
     if (listHasCurrent) {
         event.preventDefault()
         window.parent.postMessage({
